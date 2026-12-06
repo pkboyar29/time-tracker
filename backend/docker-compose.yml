@@ -2,44 +2,20 @@ services:
   mongo_db:
     container_name: database_container
     image: mongo:8.0.5
-    command: ['mongod', '--replSet', 'rs0', '--bind_ip_all']
+    entrypoint: ['/bin/bash', '/mongo-init.sh']
     volumes:
       - mongo_db:/data/db
+      - ./mongo-init.sh:/mongo-init.sh:ro
     healthcheck:
       test: ['CMD', 'mongosh', '--quiet', '--eval', "db.adminCommand('ping').ok"]
       interval: 5s
       timeout: 5s
       retries: 10
-
-  mongo_setup:
-    image: mongo:8.0.5
-    depends_on:
-      mongo_db:
-        condition: service_healthy
-    restart: 'no'
-    command:
-      - mongosh
-      - --host
-      - database_container:27017
-      - --quiet
-      - --eval
-      - |
-        try {
-          rs.status();
-          print("Replica set already initialized");
-        } catch (e) {
-          if (e.code === 94) {
-            rs.initiate({
-              _id: "rs0",
-              members: [
-                { _id: 0, host: "database_container:27017" }
-              ]
-            });
-            print("Replica set initialized");
-          } else {
-            throw e;
-          }
-        }
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
 
   redis:
     image: redis:7.2.8
@@ -63,6 +39,7 @@ services:
 
   node_app:
     build: .
+    image: backend:latest
     ports:
       - '8003:8000'
       - '9229:9229'
@@ -77,6 +54,7 @@ services:
 
   worker:
     build: .
+    image: backend:latest
     volumes:
       - .:/usr/src/app
       - /usr/src/app/node_modules # чтобы локальный node_moduls не был связан с node_modules в контейнере
